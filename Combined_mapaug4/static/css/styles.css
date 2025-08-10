@@ -1,0 +1,11 @@
+.center-icon .center-dot{
+  width: 18px; height: 18px; border-radius: 50%;
+  background: rgba(0, 123, 255, 0.9);
+  border: 3px solid white;
+  box-shadow: 0 0 8px rgba(0,0,0,0.3);
+}
+.icon-carousel img.selected{
+  outline: 3px solid #0d6efd;
+  border-radius: 8px;
+  padding: 2px;
+}

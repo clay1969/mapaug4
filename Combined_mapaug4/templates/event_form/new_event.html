@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}New Event{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header bg-primary text-white">Create Event Map</div>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="row">
+        <div class="col-md-6">{{ form.event_name.label_tag }}{{ form.event_name }}</div>
+        <div class="col-md-6">{{ form.address.label_tag }}{{ form.address }}</div>
+      </div>
+      <div class="row mt-2">
+        <div class="col-md-6">{{ form.latitude.label_tag }}{{ form.latitude }}</div>
+        <div class="col-md-6">{{ form.longitude.label_tag }}{{ form.longitude }}</div>
+      </div>
+      <div class="mt-2">{{ form.qr_code.label_tag }}{{ form.qr_code }}</div>
+      <button class="btn btn-success mt-3">Create & Start Map</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

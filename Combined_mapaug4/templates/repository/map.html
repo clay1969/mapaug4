@@ -1,0 +1,162 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Event Map - {{ m.event_name }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+  <style>
+    #map {{ height: 70vh; }}
+    .icon-carousel img {{ width: 42px; height: 42px; cursor: pointer; margin: 0 6px; }}
+    .lock-badge {{ position:absolute; right: 1rem; top: 1rem; z-index: 1000; }}
+  </style>
+</head>
+<body>
+<div class="container-fluid mt-3">
+  <div class="d-flex align-items-center mb-2 position-relative">
+    <h3 class="me-3">{{ m.event_name }}</h3>
+    <span class="badge bg-{% if m.is_locked %}danger{% else %}success{% endif %} lock-badge">
+      {% if m.is_locked %}Locked{% else %}Unlocked{% endif %}
+    </span>
+    <div class="ms-auto">
+      <form method="post" action="{% url 'repository:toggle_lock' m.id %}">
+        {% csrf_token %}
+        <button class="btn btn-outline-{% if m.is_locked %}success{% else %}danger{% endif %} btn-sm">
+          {% if m.is_locked %}Unlock{% else %}Lock{% endif %}
+        </button>
+        <a href="/repository/" class="btn btn-secondary btn-sm">Back</a>
+      </form>
+    </div>
+  </div>
+
+  <div id="map" class="rounded border"></div>
+
+  <!-- Icon Carousel -->
+  <div class="card mt-3">
+    <div class="card-header">Icon Carousel (click to select)</div>
+    <div class="card-body d-flex align-items-center icon-carousel">
+      <img data-icon="restroom" src="{% static 'icons/restroom.svg' %}" title="Restroom">
+      <img data-icon="firstaid" src="{% static 'icons/firstaid.svg' %}" title="First Aid">
+      <img data-icon="food" src="{% static 'icons/food.svg' %}" title="Food">
+      <img data-icon="water" src="{% static 'icons/water.svg' %}" title="Water">
+      <img data-icon="info" src="{% static 'icons/info.svg' %}" title="Info">
+      <img data-icon="exit" src="{% static 'icons/exit.svg' %}" title="Exit">
+    </div>
+  </div>
+
+  <p class="text-muted mt-2">
+    Tips: Click the map to move the center tag. With an icon selected, Alt+Click on the map to add a marker. Click a marker to delete it.
+  </p>
+</div>
+
+<script>
+  const csrftoken = (document.cookie.match(/csrftoken=([^;]+)/)||[])[1];
+  const locked = {{ m.is_locked|yesno:'true,false' }};
+
+  const map = L.map('map').setView([{{ m.latitude }}, {{ m.longitude }}], 17);
+  L.tileLayer('https://{{'{s}'}}.tile.openstreetmap.org/{{'{z}/{x}/{y}'}}.png', {{
+    maxZoom: 22,
+    attribution: '&copy; OpenStreetMap contributors'
+  }}).addTo(map);
+
+  const centerIcon = L.divIcon({{
+    html: '<div class="center-dot"></div>',
+    iconSize: [20,20],
+    className: 'center-icon'
+  }});
+  let centerMarker = L.marker([{{ m.latitude }}, {{ m.longitude }}], {{icon: centerIcon, draggable: !locked}}).addTo(map);
+
+  function saveCenter(lat, lng){{
+    if (locked) return;
+    const data = new URLSearchParams();
+    data.append('lat', lat); data.append('lng', lng);
+    fetch("{% url 'repository:save_center' m.id %}", {{
+      method:'POST',
+      headers:{{'X-CSRFToken': csrftoken}},
+      body:data
+    }});
+  }}
+  centerMarker.on('dragend', e=>{{
+    const p = e.target.getLatLng();
+    saveCenter(p.lat, p.lng);
+  }});
+  map.on('click', e=>{{
+    if (locked) return;
+    centerMarker.setLatLng(e.latlng);
+    saveCenter(e.latlng.lat, e.latlng.lng);
+  }});
+
+  // Selected icon
+  let selectedIcon = null;
+  document.querySelectorAll('.icon-carousel img').forEach(img=>{{
+    img.addEventListener('click', ()=>{{
+      document.querySelectorAll('.icon-carousel img').forEach(i=>i.classList.remove('selected'));
+      img.classList.add('selected');
+      selectedIcon = img.dataset.icon;
+    }});
+  }});
+
+  // Marker helpers
+  function iconFor(name){{
+    const url = '/static/icons/' + name + '.svg';
+    return L.icon({{
+      iconUrl: url,
+      iconSize: [32,32],
+      iconAnchor: [16,32],
+      popupAnchor: [0,-28]
+    }});
+  }}
+
+  function addMarkerAt(latlng, iconName, label){{
+    const data = new URLSearchParams();
+    data.append('lat', latlng.lat);
+    data.append('lng', latlng.lng);
+    data.append('icon', iconName || 'default');
+    data.append('label', label || '');
+    return fetch("{% url 'repository:add_marker' m.id %}", {{
+      method:'POST',
+      headers:{{'X-CSRFToken': csrftoken}},
+      body:data
+    }}).then(r=>r.json());
+  }}
+
+  function deleteMarker(id){{
+    return fetch("{% url 'repository:delete_marker' m.id %}"+id+'/', {{
+      method:'POST',
+      headers:{{'X-CSRFToken': csrftoken}}
+    }}).then(r=>r.json());
+  }}
+
+  const markerLayer = L.layerGroup().addTo(map);
+
+  function renderMarker(obj){{
+    const ic = iconFor(obj.icon);
+    const m = L.marker([obj.lat, obj.lng], {{icon: ic}}).addTo(markerLayer);
+    const btn = locked ? '' : `<button class="btn btn-sm btn-danger" data-del="${{obj.id}}">Delete</button>`;
+    m.bindPopup(`<div><strong>${{obj.label || obj.icon}}</strong><br>${{obj.lat.toFixed(5)}}, ${{obj.lng.toFixed(5)}}<br>${{btn}}</div>`);
+    m.on('popupopen', e=>{{
+      const el = document.querySelector(`[data-del="${{obj.id}}"]`);
+      if (el) el.addEventListener('click', ()=>{{
+        deleteMarker(obj.id).then(()=>{{ markerLayer.removeLayer(m); }});
+      }});
+    }});
+  }}
+
+  // Load existing markers
+  fetch("{% url 'repository:list_markers' m.id %}").then(r=>r.json()).then(arr=>{{
+    arr.forEach(renderMarker);
+  }});
+
+  // Alt+Click to add marker
+  map.on('click', e=>{{
+    if (locked) return;
+    if (!selectedIcon || !e.originalEvent.altKey) return;
+    addMarkerAt(e.latlng, selectedIcon, '').then(renderMarker);
+  }});
+</script>
+</body>
+</html>

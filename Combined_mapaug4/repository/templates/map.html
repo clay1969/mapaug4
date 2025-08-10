@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{{ event.name }} Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+        crossorigin=""/>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #map { height: 100vh; }
+    .topbar { position: fixed; top: 10px; left: 10px; z-index: 1000; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <a href="{% url 'repository:home' %}">← Back</a>
+  </div>
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+          crossorigin=""></script>
+  <script>
+    const center = [{{ event.map_center_lat|default:0 }}, {{ event.map_center_lng|default:0 }}];
+    const zoom = {{ event.map_zoom|default:15 }};
+    const map = L.map('map').setView(center, zoom);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 22,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+    L.marker(center).addTo(map).bindPopup("{{ event.name|escapejs }}").openPopup();
+  </script>
+</body>
+</html>
